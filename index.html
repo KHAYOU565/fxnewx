@@ -1,0 +1,277 @@
+# fxnewx<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Market Wire: central banks and fundamentals</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Sans+Arabic:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef1f5;--panel:#fff;--ink:#14213a;--mute:#5b6880;--line:#d3dae5;--gold:#8a6414;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1b31;--panel:#172642;--ink:#e8edf6;--mute:#9fadc6;--line:#2c3d5f;--gold:#e0b456;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans","IBM Plex Sans Arabic",sans-serif}
+header,main,footer{max-width:1200px;margin:auto;padding:16px}
+header,#clocks,.row,h2{display:flex;flex-wrap:wrap;gap:12px}
+header,h2{justify-content:space-between}
+h1{margin:0;font-size:30px;color:var(--gold)}
+h2{font-size:20px;margin:32px 0 12px;border-bottom:2px solid var(--gold);padding-bottom:4px}
+#clocks{gap:20px;font-variant-numeric:tabular-nums}
+#clocks b{display:block;font-size:20px}
+button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:8px 14px;cursor:pointer}
+button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:var(--bg)}
+.split{display:grid;grid-template-columns:2fr 1fr;gap:12px}
+.box{height:520px;background:var(--panel)}
+#feed{list-style:none;margin:0;padding:0;background:var(--panel)}
+#feed li{display:grid;grid-template-columns:100px 1fr;gap:10px;padding:10px 12px;border-bottom:1px solid var(--line)}
+a{color:inherit}
+.muted{color:var(--mute);font-size:13px}
+.scroll{overflow-x:auto}
+table{width:100%;min-width:620px;border-collapse:collapse;background:var(--panel)}
+td,th{padding:10px;border-bottom:1px solid var(--line);text-align:start;vertical-align:top}
+[hidden]{display:none!important}
+:root{--up:#137a4b;--down:#b3362b}
+@media (prefers-color-scheme:dark){:root{--up:#4fd08f;--down:#ff8076}}
+select,input{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:8px}
+input{width:110px}
+#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.card{background:var(--panel);border-top:4px solid var(--line);padding:10px}
+.card b{display:block;color:var(--ink)}
+.card span{display:block;font-size:24px}
+.up{color:var(--up);border-color:var(--up)}
+.down{color:var(--down);border-color:var(--down)}
+@media(max-width:800px){.split{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Market Wire</h1><div class="muted">Central banks and fundamentals, live</div></div>
+  <div id="clocks"></div>
+</header>
+<div id="tape" class="tradingview-widget-container"></div>
+<main>
+  <h2><span>Your markets</span><span lang="ar" dir="rtl">أسواقك</span></h2>
+  <div class="row" id="picks"></div>
+  <p id="why"></p>
+  <div class="split">
+    <div id="chart" class="box tradingview-widget-container"></div>
+    <div id="news" class="box tradingview-widget-container"></div>
+  </div>
+
+  <h2><span>Central bank releases</span><span lang="ar" dir="rtl">بيانات البنوك المركزية</span></h2>
+  <div class="row" id="banks"></div>
+  <p class="muted" id="state">Loading official releases…</p>
+  <ul id="feed"></ul>
+  <p class="muted">Official pages: <a href="https://www.federalreserve.gov/newsevents.htm" target="_blank">Federal Reserve</a>, <a href="https://www.ecb.europa.eu/press/html/index.en.html" target="_blank">European Central Bank</a>, <a href="https://www.bankofengland.co.uk/news" target="_blank">Bank of England</a></p>
+
+  <h2><span>Economic calendar</span><span lang="ar" dir="rtl">التقويم الاقتصادي</span></h2>
+  <div id="cal" class="box tradingview-widget-container"></div>
+
+  <h2><span>Analyze the effect</span><span lang="ar" dir="rtl">حلل تأثير الخبر</span></h2>
+  <div class="row">
+    <select id="ev" aria-label="News event"></select>
+    <span class="row" id="nums"><input id="act" type="number" step="any" placeholder="Actual" aria-label="Actual"><input id="exp" type="number" step="any" placeholder="Forecast" aria-label="Forecast"></span>
+  </div>
+  <p class="muted">Pick the result, or type the two numbers from the calendar. For unemployment, pick by hand, because a higher number is bad news.</p>
+  <div class="row" id="outs"></div>
+  <div id="chain" aria-live="polite"></div>
+  <div id="cards"></div>
+  <p class="muted" id="when"></p>
+
+  <h2><span>Impact map</span><span lang="ar" dir="rtl">خريطة التأثير</span></h2>
+  <div class="scroll"><table id="matrix"></table></div>
+  <p class="muted">More arrows mean a stronger usual move. ↔ means mixed and – means little effect. These are typical first reactions, not predictions. Price can do the opposite when the market already expected the news.</p>
+</main>
+<footer class="muted">Charts, prices, calendar and market news by <a href="https://www.tradingview.com" target="_blank">TradingView</a>. Central bank headlines come from official feeds through rss2json and can be delayed. If a panel stays empty, check your ad blocker. For information only.</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const theme = matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light';
+const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+function tv(id, name, config) {
+  const box = $(id);
+  box.innerHTML = '<div class="tradingview-widget-container__widget" style="height:100%"></div>';
+  const s = document.createElement('script');
+  s.src = 'https://s3.tradingview.com/external-embedding/embed-widget-' + name + '.js';
+  s.async = true;
+  s.textContent = JSON.stringify(config);
+  box.appendChild(s);
+}
+
+const markets = [
+  ['Gold', 'OANDA:XAUUSD', 'Fed rates, US inflation, the dollar and geopolitical risk.', 'الفائدة الأمريكية والتضخم والدولار والمخاطر الجيوسياسية'],
+  ['GBP/USD', 'FX:GBPUSD', 'Bank of England against Fed rate expectations, plus UK inflation and jobs.', 'توقعات الفائدة بين بنك إنجلترا والفيدرالي، والتضخم والوظائف'],
+  ['US Oil', 'TVC:USOIL', 'OPEC+ supply, weekly US oil stocks, demand and war risk.', 'إنتاج أوبك+ ومخزونات النفط الأمريكية والطلب ومخاطر الحروب'],
+  ['US100', 'FOREXCOM:NSXUSD', 'Fed expectations, bond yields and big tech earnings.', 'توقعات الفيدرالي وعوائد السندات وأرباح شركات التكنولوجيا'],
+  ['S&P 500', 'FOREXCOM:SPXUSD', 'Fed policy, growth, inflation and company earnings.', 'سياسة الفيدرالي والنمو والتضخم وأرباح الشركات']
+];
+
+function buttons(id, names, onPick) {
+  names.forEach((name, i) => {
+    const b = document.createElement('button');
+    b.textContent = name;
+    b.setAttribute('aria-pressed', i === 0);
+    b.onclick = () => {
+      [...$(id).children].forEach(x => x.setAttribute('aria-pressed', x === b));
+      onPick(i);
+    };
+    $(id).appendChild(b);
+  });
+}
+
+function show(i) {
+  const [name, symbol, en, ar] = markets[i];
+  $('why').innerHTML = `<b>What moves ${name}:</b> ${en}<br><span dir="rtl" lang="ar">${ar}</span>`;
+  tv('chart', 'advanced-chart', {autosize: true, symbol, interval: '15', timezone: zone, theme, style: '1', locale: 'en', allow_symbol_change: true});
+  tv('news', 'timeline', {feedMode: 'symbol', symbol, colorTheme: theme, displayMode: 'regular', width: '100%', height: '100%', locale: 'en'});
+}
+
+buttons('picks', markets.map(m => m[0]), show);
+show(0);
+tv('tape', 'ticker-tape', {colorTheme: theme, locale: 'en', displayMode: 'adaptive',
+  symbols: [...markets.map(m => ({proName: m[1], title: m[0]})), {proName: 'CAPITALCOM:DXY', title: 'Dollar index'}]});
+tv('cal', 'events', {colorTheme: theme, width: '100%', height: '100%', locale: 'en', importanceFilter: '0,1', countryFilter: 'us,gb,eu,jp,cn'});
+
+const feeds = [
+  ['Fed', 'https://www.federalreserve.gov/feeds/press_monetary.xml'],
+  ['Fed', 'https://www.federalreserve.gov/feeds/speeches.xml'],
+  ['ECB', 'https://www.ecb.europa.eu/rss/press.html'],
+  ['BoE', 'https://www.bankofengland.co.uk/rss/news']
+];
+const banks = ['All', 'Fed', 'ECB', 'BoE'];
+let items = [], failed = [], bank = 'All', checked = '';
+
+function render() {
+  $('feed').textContent = '';
+  items.filter(i => bank === 'All' || i.bank === bank).slice(0, 15).forEach(i => {
+    const li = document.createElement('li'), meta = document.createElement('span'), a = document.createElement('a');
+    meta.className = 'muted';
+    meta.textContent = i.bank + ', ' + i.date.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'});
+    a.textContent = i.title;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    if (/^https?:/.test(i.link)) a.href = i.link;
+    const body = document.createElement('div'), tag = document.createElement('div');
+    tag.className = 'muted';
+    tag.textContent = 'Watch: ' + {Fed: 'gold, GBP/USD, US100, S&P 500', ECB: 'gold, GBP/USD', BoE: 'GBP/USD'}[i.bank];
+    body.append(a, tag);
+    li.append(meta, body);
+    $('feed').appendChild(li);
+  });
+  $('state').textContent = 'Last checked ' + checked +
+    (failed.length ? '. Could not load ' + failed.join(', ') + '. Use the official pages below.' : '');
+}
+
+async function load() {
+  const results = await Promise.allSettled(feeds.map(async ([name, url]) => {
+    const res = await fetch('https://api.rss2json.com/v1/api.json?rss_url=' + encodeURIComponent(url));
+    const data = await res.json();
+    if (data.status !== 'ok') throw new Error(name);
+    return data.items.map(x => ({bank: name, title: x.title, link: x.link, date: new Date(x.pubDate.replace(' ', 'T') + 'Z')}));
+  }));
+  const fresh = results.flatMap(r => r.value || []);
+  if (fresh.length) items = fresh.sort((a, b) => b.date - a.date);
+  failed = [...new Set(feeds.filter((f, i) => results[i].status === 'rejected').map(f => f[0]))];
+  checked = new Date().toLocaleTimeString('en-GB');
+  render();
+}
+
+buttons('banks', banks, i => { bank = banks[i]; if (checked) render(); });
+load();
+setInterval(load, 5 * 60 * 1000);
+
+// v order: gold, GBP/USD, oil, US100, S&P 500. Sign = direction, size = strength, 'm' = mixed
+const NY = 'America/New_York', LON = 'Europe/London';
+const events = [
+  {n: 'US inflation (CPI, PCE)', o: ['Higher than forecast', 'Lower than forecast'], num: 1, t: [8, 30, NY], v: [-3, -2, 'm', -3, -2], why: [
+    ['Hot inflation → fewer Fed rate cuts expected → yields and the dollar rise → gold and stocks fall.', 'تضخم أعلى ← توقع خفض أقل للفائدة ← صعود العوائد والدولار ← هبوط الذهب والأسهم'],
+    ['Cooling inflation → more rate cuts expected → yields and the dollar fall → gold and stocks rise.', 'تضخم أقل ← توقع خفض أكبر للفائدة ← تراجع العوائد والدولار ← صعود الذهب والأسهم']]},
+  {n: 'US jobs (NFP)', o: ['Stronger than forecast', 'Weaker than forecast'], num: 1, t: [8, 30, NY], v: [-3, -2, 1, 'm', 'm'], why: [
+    ['Strong hiring → the Fed can keep rates high → the dollar rises and gold falls. Stocks weigh a strong economy against high rates.', 'توظيف قوي ← فائدة مرتفعة لمدة أطول ← صعود الدولار وهبوط الذهب. الأسهم متباينة'],
+    ['Weak hiring → rate cuts look closer → the dollar falls and gold rises. Stocks weigh cheaper money against recession fear.', 'توظيف ضعيف ← خفض الفائدة أقرب ← هبوط الدولار وصعود الذهب. الأسهم متباينة بسبب خوف الركود']]},
+  {n: 'Fed decision or speech', o: ['Hawkish (higher rates)', 'Dovish (lower rates)'], num: 1, t: [14, 0, NY], v: [-3, -2, 0, -3, -3], why: [
+    ['Hawkish Fed → money stays expensive → the dollar and bond yields rise → gold and stocks lose appeal.', 'فيدرالي متشدد ← المال يبقى مكلفاً ← صعود الدولار والعوائد ← تراجع الذهب والأسهم'],
+    ['Dovish Fed → money gets cheaper → the dollar weakens → gold and stocks gain appeal.', 'فيدرالي ميسر ← المال أرخص ← ضعف الدولار ← صعود الذهب والأسهم']]},
+  {n: 'US growth (GDP, retail sales)', o: ['Stronger than forecast', 'Weaker than forecast'], num: 1, t: [8, 30, NY], v: [-2, 0, 2, 1, 1], why: [
+    ['Strong growth → more fuel demand and better company profits → oil and stocks rise, gold loses safety demand.', 'نمو قوي ← طلب أكبر على الوقود وأرباح أفضل ← صعود النفط والأسهم وتراجع الذهب'],
+    ['Weak growth → less fuel demand and weaker profits → oil and stocks fall, gold gains as a shelter.', 'نمو ضعيف ← طلب أقل وأرباح أضعف ← هبوط النفط والأسهم وصعود الذهب']]},
+  {n: 'UK data (CPI, jobs, GDP)', o: ['Hot or strong', 'Soft or weak'], num: 1, t: [7, 0, LON], v: [0, 2, 0, 0, 0], why: [
+    ['Strong UK data → UK rates expected to stay higher → buyers move into the pound.', 'بيانات بريطانية قوية ← توقع فائدة أعلى ← إقبال على الباوند'],
+    ['Weak UK data → more UK rate cuts expected → the pound loses buyers.', 'بيانات ضعيفة ← توقع خفض أكبر للفائدة ← تراجع الباوند']]},
+  {n: 'Bank of England decision', o: ['Hawkish', 'Dovish'], num: 1, t: [12, 0, LON], v: [0, 3, 0, 0, 0], why: [
+    ['Hawkish Bank of England → holding pounds pays more → GBP/USD rises.', 'بنك إنجلترا متشدد ← عائد أعلى على الباوند ← صعود الباوند دولار'],
+    ['Dovish Bank of England → holding pounds pays less → GBP/USD falls.', 'بنك إنجلترا ميسر ← عائد أقل على الباوند ← هبوط الباوند دولار']]},
+  {n: 'European Central Bank decision', o: ['Hawkish', 'Dovish'], num: 1, t: [14, 15, 'Europe/Berlin'], v: [1, 1, 0, 0, 0], why: [
+    ['Hawkish ECB → the euro rises → the dollar index falls → mild support for gold and the pound.', 'المركزي الأوروبي متشدد ← صعود اليورو ← تراجع مؤشر الدولار ← دعم خفيف للذهب والباوند'],
+    ['Dovish ECB → the euro falls → the dollar index rises → mild pressure on gold and the pound.', 'المركزي الأوروبي ميسر ← هبوط اليورو ← صعود مؤشر الدولار ← ضغط خفيف على الذهب والباوند']]},
+  {n: 'US oil stocks (EIA)', o: ['Higher than forecast', 'Lower than forecast'], num: 1, t: [10, 30, NY], v: [0, 0, -3, 0, 0], why: [
+    ['More oil in storage than expected → supply is ahead of demand → oil falls.', 'مخزونات أكبر من المتوقع ← العرض يفوق الطلب ← هبوط النفط'],
+    ['Less oil in storage than expected → demand is ahead of supply → oil rises.', 'مخزونات أقل من المتوقع ← الطلب يفوق العرض ← صعود النفط']]},
+  {n: 'OPEC+ supply', o: ['Cuts supply', 'Adds supply'], v: [0, 0, 3, -1, -1], why: [
+    ['Less supply → oil rises → inflation worry returns → a small drag on stocks.', 'خفض الإنتاج ← صعود النفط ← عودة قلق التضخم ← ضغط خفيف على الأسهم'],
+    ['More supply → oil falls → inflation worry eases → small support for stocks.', 'زيادة الإنتاج ← هبوط النفط ← تراجع قلق التضخم ← دعم خفيف للأسهم']]},
+  {n: 'War or geopolitical shock', o: ['Escalation', 'Calming'], v: [3, -2, 3, -3, -3], why: [
+    ['Escalation → investors seek safety and fear supply disruption → gold and oil rise, stocks and the pound fall.', 'تصعيد ← هروب نحو الملاذات وخوف على الإمدادات ← صعود الذهب والنفط وهبوط الأسهم والباوند'],
+    ['Tension eases → the risk premium fades → gold and oil fall, stocks and the pound recover.', 'تهدئة ← تلاشي علاوة المخاطر ← هبوط الذهب والنفط وتعافي الأسهم والباوند']]},
+  {n: 'Tariffs or trade fight', o: ['Escalation', 'Deal or delay'], v: [2, -1, -2, -3, -3], why: [
+    ['New tariffs → higher costs and slower trade → profits at risk → stocks and oil fall, gold gains.', 'رسوم جديدة ← تكاليف أعلى وتجارة أبطأ ← هبوط الأسهم والنفط وصعود الذهب'],
+    ['Deal or delay → growth fears ease → stocks and oil recover, gold loses shelter demand.', 'اتفاق أو تأجيل ← تراجع الخوف على النمو ← تعافي الأسهم والنفط وتراجع الذهب']]}
+];
+const arrows = v => v === 'm' ? '↔' : !v ? '–' : (v > 0 ? '▲' : '▼').repeat(Math.abs(v));
+const words = v => v === 'm' ? 'Mixed' : !v ? 'Little effect' : (v > 0 ? 'Up, ' : 'Down, ') + ['small', 'medium', 'strong'][Math.abs(v) - 1];
+const tone = v => typeof v !== 'number' || !v ? '' : v > 0 ? 'up' : 'down';
+let side = 0;
+
+function localTime(h, m, tz) {
+  const now = new Date(), there = new Date(now.toLocaleString('en-US', {timeZone: tz})), here = new Date(now.toLocaleString('en-US'));
+  const t = new Date();
+  t.setHours(h, m, 0, 0);
+  return new Date(+t + (here - there)).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'});
+}
+
+function analyze(inLine) {
+  const e = events[$('ev').value];
+  [...$('outs').children].forEach((b, i) => b.setAttribute('aria-pressed', !inLine && i === side));
+  const why = inLine ? ['Same as forecast → the market expected it → usually a small reaction.', 'الرقم مطابق للتوقعات ← رد فعل محدود غالباً'] : e.why[side];
+  $('chain').innerHTML = `<p><b>Why:</b> ${why[0]}</p><p lang="ar" dir="rtl">${why[1]}</p>`;
+  $('cards').innerHTML = e.v.map((raw, k) => {
+    const v = inLine ? 0 : side && raw !== 'm' ? -raw : raw;
+    return `<div class="card ${tone(v)}"><b>${markets[k][0]}</b><span>${arrows(v)}</span>${words(v)}</div>`;
+  }).join('');
+  $('when').textContent = (e.t ? `Usual release time where you are: ${localTime(...e.t)}. ` : 'This news can break at any time. ') +
+    'Wait for the first 15-minute candle to close before acting.';
+}
+
+function pickEvent() {
+  const e = events[$('ev').value];
+  side = 0;
+  $('act').value = $('exp').value = '';
+  $('nums').hidden = !e.num;
+  $('outs').textContent = '';
+  buttons('outs', e.o, i => { side = i; $('act').value = $('exp').value = ''; analyze(); });
+  analyze();
+}
+
+events.forEach((e, i) => $('ev').add(new Option(e.n, i)));
+$('ev').onchange = pickEvent;
+$('act').oninput = $('exp').oninput = () => {
+  const a = $('act').value, f = $('exp').value;
+  if (a === '' || f === '') return;
+  side = +a > +f ? 0 : 1;
+  analyze(+a === +f);
+};
+pickEvent();
+
+$('matrix').innerHTML = `<tr><th>News</th>${markets.map(m => `<th>${m[0]}</th>`).join('')}</tr>` +
+  events.map(e => `<tr><td>${e.n}: ${e.o[0].toLowerCase()}</td>${e.v.map(v => `<td class="${tone(v)}" title="${words(v)}">${arrows(v)}</td>`).join('')}</tr>`).join('');
+
+const cities = [['Your time', zone], ['London', 'Europe/London'], ['New York', 'America/New_York'], ['Tokyo', 'Asia/Tokyo']];
+function tick() {
+  $('clocks').innerHTML = cities.map(([n, z]) =>
+    `<span>${n}<b>${new Date().toLocaleTimeString('en-GB', {timeZone: z, hour: '2-digit', minute: '2-digit'})}</b></span>`).join('');
+}
+tick();
+setInterval(tick, 10000);
+</script>
+</body>
+</html>
